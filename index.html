@@ -65,6 +65,8 @@ button { cursor: pointer; }
 main { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 16px 64px; }
 .view { max-width: 1240px; margin: 0 auto; display: grid; gap: 16px; }
 .view.narrow { max-width: 680px; }
+.view > * { min-width: 0; } /* wide tables scroll inside their own box instead of widening the page */
+.toolbar > div:first-child { flex: 1 1 260px; min-width: 0; }
 h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
 h1 { font-size: 26px; font-weight: 800; }
 h2 { font-size: 19px; font-weight: 800; }
@@ -275,7 +277,11 @@ code { font-family: var(--font-mono); font-size: 13px; background: var(--panel-2
         <div class="counters">
           <div class="counter" data-key="tPollen"></div>
           <div class="counter" data-key="tNectar"></div>
-          <div class="counter" data-key="flower"></div>
+        </div>
+        <div class="field"><span class="label">FLOWER scoring <span class="muted small">(last 60 seconds)</span></span></div>
+        <div class="counters">
+          <div class="counter" data-key="fPollen"></div>
+          <div class="counter" data-key="fNectar"></div>
         </div>
       </div>
 
@@ -338,27 +344,33 @@ code { font-family: var(--font-mono); font-size: 13px; background: var(--panel-2
     <div class="section">
       <h2>This device</h2>
       <div class="field"><label for="s_name">Your name (fills the Scouter box)</label><input id="s_name" type="text"></div>
-      <div class="field"><label for="s_event">Event name</label><input id="s_event" type="text" placeholder="e.g. NYC Qualifier 1"><span class="muted small">Every entry is tagged with this, so stats can be split by event.</span></div>
-      <div class="field"><label for="s_url">Google Sheet connection (Apps Script web app URL)</label><input id="s_url" type="url" placeholder="https://script.google.com/macros/s/…/exec"><span class="muted small">Paste the URL you get when you deploy the script. Every scouting device needs the same URL.</span></div>
-      <div class="row"><button class="btn primary" type="button" id="s_save">Save settings</button><button class="btn" type="button" id="s_test">Test connection</button><span id="s_msg" class="small"></span></div>
-    </div>
-    <div class="section">
-      <h2>Data on this device</h2>
+      <div class="field"><span class="label">Event</span><span id="s_eventShow"></span><span class="muted small">Your team lead sets this in the Google Sheet (settings tab). Phones pick it up when they sync.</span></div>
+      <div class="row"><button class="btn primary" type="button" id="s_save">Save</button><button class="btn" type="button" id="s_sync">Sync now</button><span id="s_msg" class="small"></span></div>
       <p class="muted small" id="s_stats" style="margin:0"></p>
+      <details>
+        <summary>Connection</summary>
+        <div class="view" style="margin-top:10px">
+          <div class="field"><label for="s_url">Google Sheet connection (Apps Script web app URL)</label><input id="s_url" type="url" placeholder="https://script.google.com/macros/s/…/exec"><span class="muted small">Already filled in for your team. Only change it if your lead asks you to.</span></div>
+          <div class="row"><button class="btn" type="button" id="s_test">Test connection</button><span id="s_testMsg" class="small"></span></div>
+        </div>
+      </details>
+    </div>
+    <div class="section" id="s_previewBox" hidden>
+      <h2>Preview</h2>
+      <p class="small muted" style="margin:0">This preview can't reach your Google Sheet. Load made-up demo data to try the Teams, Lookup and Compare tabs. The real website has no demo button.</p>
       <div class="row">
-        <button class="btn" type="button" id="s_sync">Sync now</button>
         <button class="btn" type="button" id="s_demo">Load demo data</button>
         <button class="btn" type="button" id="s_cleardemo">Remove demo data</button>
       </div>
-      <div class="row">
-        <button class="btn danger" type="button" id="s_wipe">Clear cached data</button>
-        <span class="muted small">Unsynced entries are never cleared.</span>
-      </div>
-      <div id="s_wipeConfirm" hidden class="banner">Clear the cached copy of the sheet on this device? It reloads on the next sync. <button class="btn danger" type="button" id="s_wipeYes">Clear it</button> <button class="btn ghost" type="button" id="s_wipeNo">Cancel</button></div>
+    </div>
+    <div class="section">
+      <h2>How teams are ranked</h2>
+      <p class="small" style="margin:0"><b>OPR</b> comes from the official FTC Events results for the event set in the sheet. Like FTCScout, it splits each official alliance score (penalties removed) between the two teams with a least-squares fit over all qualification matches. <b>Auto OPR</b> does the same with the official auto scores, and <b>TeleOp OPR</b> is OPR minus Auto OPR. OPR is unreliable until a team has played about 4 matches.</p>
+      <p class="small" style="margin:0"><b>Scouted pts</b> is what our scouts saw, turned into points with the BIOBUZZ values: LEAVE 3, auto PARK 5, PARK 5, and 2 per POLLEN or NECTAR in a FLOWER. HIVE shots don't score directly (points come from HIVE TIPS and elements left in the CELL), so each shot made counts as an estimated 2. <b>Gap</b> = scout rank − OPR rank: a big gap means the scouting and the official results disagree, so double-check that team.</p>
     </div>
     <div class="section">
       <h2>How outliers are flagged</h2>
-      <p class="small" style="margin:0">Once a team has 4 or more matches, each match is compared with that team's <b>median</b> for every stat. A match is flagged when it is more than 3 elements away from the median <i>and</i> either far outside the team's usual spread (2.5 × MAD) or less than half / more than double the median. Flagged matches are named in Lookup and in the sheet. <b>Clean avg</b> leaves flagged values out. An average is marked <span class="pill high">skewed</span> when it is far from the median. You can exclude a bad match completely (for example a scouting mistake) from Lookup or with the Exclude checkbox in the sheet.</p>
+      <p class="small" style="margin:0">Once a team has 4 or more matches, each match is compared with that team's <b>median</b> for every stat. A match is flagged when it is more than 3 elements away from the median <i>and</i> either far outside the team's usual spread (2.5 × MAD) or less than half / more than double the median. Flagged matches are named in Lookup and in the sheet. <b>Clean avg</b> leaves flagged values out. An average is marked <span class="pill high">skewed</span> when it is far from the median. To drop a bad match completely (for example a scouting mistake), a lead ticks Exclude on its row in the sheet's entry tab.</p>
     </div>
   </section>
 </main>
@@ -372,9 +384,33 @@ var METRICS = [
   { key: 'aNectar', label: 'Auto Nectar', short: 'A Nectar' },
   { key: 'tPollen', label: 'Teleop Pollen', short: 'T Pollen' },
   { key: 'tNectar', label: 'Teleop Nectar', short: 'T Nectar' },
-  { key: 'flower', label: 'Flower', short: 'Flower' }
+  { key: 'fPollen', label: 'Flower Pollen', short: 'F Pollen' },
+  { key: 'fNectar', label: 'Flower Nectar', short: 'F Nectar' }
 ];
 var TOTAL_METRIC = { key: 'total', label: 'Total', short: 'Total' };
+var AUTO_PTS_METRIC = { key: 'autoPts', label: 'Auto Pts (est.)', short: 'Auto pts', noFlags: true };
+var PTS_METRIC = { key: 'pts', label: 'Scouted Pts (est.)', short: 'Pts', noFlags: true };
+
+// Estimated points per robot, from BIOBUZZ Table 10-2 point values.
+// LEAVE, PARK and FLOWER elements can be credited to one robot. Shots into the HIVE do not score
+// by themselves (points come from HIVE TIPS, 20 each, and from elements left in the upward CELL,
+// 2 each), so HIVE shots are estimated at HIVE_SHOT points each. Change these if you like.
+var SCOUT_POINTS = {
+  leave: 3,        // AUTO
+  autoPark: 5,     // AUTO
+  park: 5,         // end of TELEOP
+  hiveShot: 2,     // estimate per POLLEN/NECTAR made into the HIVE (auto or teleop)
+  flowerElement: 2 // per POLLEN/NECTAR in a FLOWER (assumes the FLOWER is owned)
+};
+function scoutPoints(m) {
+  var P = SCOUT_POINTS;
+  var auto = (truthy(m.leave) ? P.leave : 0) + (isPark(m.autoPark) ? P.autoPark : 0) +
+    ((Number(m.aPollen) || 0) + (Number(m.aNectar) || 0)) * P.hiveShot;
+  var tele = ((Number(m.tPollen) || 0) + (Number(m.tNectar) || 0)) * P.hiveShot +
+    ((Number(m.fPollen) || 0) + (Number(m.fNectar) || 0)) * P.flowerElement +
+    (isPark(m.park) ? P.park : 0);
+  return { auto: auto, tele: tele, total: auto + tele };
+}
 
 // Outlier rule: a team needs at least OUTLIER_MIN_MATCHES (non-excluded) matches.
 // A match is flagged for a metric when it is further from the team's median than
@@ -432,6 +468,13 @@ function flagText(f) {
   return f.metricLabel + ' ' + f.value + ' (' + f.dir + ', typical ' + round1(f.typical) + ')';
 }
 
+function metricValue(mt, r) {
+  if (mt.key === 'total') return rowTotal(r);
+  if (mt.key === 'autoPts') return scoutPoints(r).auto;
+  if (mt.key === 'pts') return scoutPoints(r).total;
+  return Number(r[mt.key]) || 0;
+}
+
 // matches: array of match objects. Excluded matches are ignored entirely.
 // Returns { teams: {team: stats}, rowFlags: {matchId: [flag]} }
 function computeTeamStats(matches) {
@@ -443,22 +486,24 @@ function computeTeamStats(matches) {
     (by[t] = by[t] || []).push(m);
   });
   var teams = {}, rowFlags = {};
-  var all = METRICS.concat([TOTAL_METRIC]);
+  var all = METRICS.concat([TOTAL_METRIC, AUTO_PTS_METRIC, PTS_METRIC]);
   Object.keys(by).forEach(function (t) {
     var rows = by[t].slice().sort(function (a, b) { return matchSortKey(a) - matchSortKey(b); });
     var n = rows.length;
     var st = { team: t, n: n, rows: rows, metrics: {}, flags: [], skewed: [] };
     all.forEach(function (mt) {
-      var vals = rows.map(function (r) { return mt.key === 'total' ? rowTotal(r) : (Number(r[mt.key]) || 0); });
-      var fl = findOutliers(vals);
-      var clean = vals.filter(function (v, i) { return !fl[i]; });
+      var vals = rows.map(function (r) { return metricValue(mt, r); });
+      var fl = mt.noFlags ? vals.map(function () { return null; }) : findOutliers(vals);
+      // points metrics leave out matches that are flagged on Total, so one bad match can't skew them
+      var cleanMask = mt.noFlags ? (st.metrics.total ? st.metrics.total.flags : fl) : fl;
+      var clean = vals.filter(function (v, i) { return !cleanMask[i]; });
       var s = {
         avg: sMean(vals), med: sMedian(vals),
         max: n ? Math.max.apply(null, vals) : null,
         clean: sMean(clean), vals: vals, flags: fl
       };
       s.skewed = isSkewed(s.avg, s.med, n);
-      if (s.skewed) st.skewed.push(mt.label);
+      if (s.skewed && !mt.noFlags) st.skewed.push(mt.label);
       st.metrics[mt.key] = s;
       fl.forEach(function (f, i) {
         if (!f) return;
@@ -490,6 +535,79 @@ function computeTeamStats(matches) {
   });
   return { teams: teams, rowFlags: rowFlags };
 }
+
+// ===== OPR from official FTC Events results =====
+// Same method FTCScout uses: each alliance score in a qualification match is modelled as the sum of
+// its two teams' contributions, and the contributions are found by least squares (normal equations).
+// Penalties are left out ("np" scores). In the FTC Events API, scoreRedFoul is the foul points
+// committed BY red, which are added to blue's score, so red's no-penalty score = redFinal - blueFoul.
+var OPR_MIN_MATCHES = 4; // FTCScout: OPR means little before a team has played ~4 matches
+
+// official rows: { level: 'Q'|'P', matchNum, red: [t1, t2], blue: [t3, t4],
+//                  redFinal, redFoul, redAuto, blueFinal, blueFoul, blueAuto }
+function officialAllianceRows(official) {
+  var out = [];
+  (official || []).forEach(function (o) {
+    if (o.level !== 'Q') return;
+    if (o.redFinal === '' || o.redFinal == null || o.blueFinal === '' || o.blueFinal == null) return;
+    var rf = Number(o.redFoul) || 0, bf = Number(o.blueFoul) || 0;
+    var red = (o.red || []).filter(function (t) { return t !== '' && t != null; }).map(String);
+    var blue = (o.blue || []).filter(function (t) { return t !== '' && t != null; }).map(String);
+    if (red.length) out.push({ teams: red, np: Number(o.redFinal) - bf, auto: Number(o.redAuto) || 0 });
+    if (blue.length) out.push({ teams: blue, np: Number(o.blueFinal) - rf, auto: Number(o.blueAuto) || 0 });
+  });
+  return out;
+}
+
+function solveLinear(A, b) { // Gaussian elimination with partial pivoting; A is n x n
+  var n = b.length, M = A.map(function (row, i) { return row.concat([b[i]]); });
+  for (var c = 0; c < n; c++) {
+    var p = c;
+    for (var r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    var tmp = M[c]; M[c] = M[p]; M[p] = tmp;
+    if (Math.abs(M[c][c]) < 1e-12) continue;
+    for (var r2 = 0; r2 < n; r2++) {
+      if (r2 === c) continue;
+      var f = M[r2][c] / M[c][c];
+      if (!f) continue;
+      for (var k = c; k <= n; k++) M[r2][k] -= f * M[c][k];
+    }
+  }
+  return M.map(function (row, i) { return Math.abs(row[i]) < 1e-12 ? 0 : row[n] / row[i]; });
+}
+
+// Returns { teams: { team: { opr, autoOpr, teleOpr, n } }, matches: number of alliance scores used }
+function computeOPR(official) {
+  var rows = officialAllianceRows(official);
+  var idx = {}, list = [];
+  rows.forEach(function (r) { r.teams.forEach(function (t) { if (!(t in idx)) { idx[t] = list.length; list.push(t); } }); });
+  var n = list.length, res = { teams: {}, matches: rows.length };
+  if (!n) return res;
+  var A = [], bNp = [], bAuto = [], count = [];
+  for (var i = 0; i < n; i++) { A.push(new Array(n).fill(0)); bNp.push(0); bAuto.push(0); count.push(0); }
+  rows.forEach(function (r) {
+    var ix = r.teams.map(function (t) { return idx[t]; });
+    ix.forEach(function (a) {
+      count[a]++; bNp[a] += r.np; bAuto[a] += r.auto;
+      ix.forEach(function (b) { A[a][b] += 1; });
+    });
+  });
+  // a tiny ridge keeps the system solvable early in an event, without changing well-determined results
+  for (var d = 0; d < n; d++) A[d][d] += 1e-6;
+  var opr = solveLinear(A, bNp), auto = solveLinear(A, bAuto);
+  list.forEach(function (t, i) {
+    res.teams[t] = { opr: opr[i], autoOpr: auto[i], teleOpr: opr[i] - auto[i], n: count[i] };
+  });
+  return res;
+}
+
+// rank map {team: 1..n} by value, highest first; teams without a value get no rank
+function rankBy(values) {
+  var keys = Object.keys(values).filter(function (k) { return values[k] != null && !isNaN(values[k]); });
+  keys.sort(function (a, b) { return values[b] - values[a]; });
+  var out = {}; keys.forEach(function (k, i) { out[k] = i + 1; });
+  return out;
+}
 // ===== end shared logic =====
 
 
@@ -502,6 +620,7 @@ var PIT_QUESTIONS = [
   { id: 'intake', label: 'Intake type', type: 'choice', options: ['Flywheel / compliant wheels', 'Rollers / surgical tubing', 'Claw', 'Other'] },
   { id: 'pitNotes', label: 'Notes', type: 'text' }
 ];
+var IS_PREVIEW = false; // true only in the claude.ai preview build (demo data allowed)
 var DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzDrpBumQwXm2MzcU2PeFwbb5oTC9zS1FebcrYLagB-5-2pvjXxXaWGmyU8nYQQBV1Z/exec'; // optional: paste your Apps Script URL here so new devices start connected
 var MATCH_COLORS = ['#4fc3f7', '#ffb74d', '#81c784', '#f06292', '#ba68c8', '#fff176', '#4db6ac', '#ff8a65', '#9fa8da', '#e6ee9c', '#bcaaa4', '#80deea'];
 var TEAM_COLORS = ['#ff4d58', '#4fd1c5', '#f2c94c'];
@@ -512,11 +631,12 @@ var store = {
   get: function (k, d) { try { var v = localStorage.getItem('bb_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set: function (k, v) { try { localStorage.setItem('bb_' + k, JSON.stringify(v)); } catch (e) {} }
 };
-var settings = Object.assign({ name: '', event: '', url: DEFAULT_SCRIPT_URL, view: 'match' }, store.get('settings', {}));
+var settings = Object.assign({ name: '', url: DEFAULT_SCRIPT_URL, view: 'match' }, store.get('settings', {}));
+var sheetInfo = Object.assign({ event: '', eventCode: '', officialUpdated: '', officialStatus: '' }, store.get('sheetinfo', {})); // set by the lead in the sheet's settings tab
 if (!settings.url) settings.url = DEFAULT_SCRIPT_URL; // devices that saved settings before the URL was built in
-var queue = store.get('queue', []);           // [{kind:'match'|'pit'|'exclude', data}]
-var cache = store.get('cache', { matches: [], pit: [], fetchedAt: null });
-var demo = store.get('demo', null);           // {matches, pit}
+var queue = store.get('queue', []).filter(function (q) { return q.kind === 'match' || q.kind === 'pit'; }); // [{kind:'match'|'pit', data}]
+var cache = Object.assign({ matches: [], pit: [], official: [], fetchedAt: null }, store.get('cache', {}));
+var demo = IS_PREVIEW ? store.get('demo', null) : null; // {matches, pit, official}: preview only
 var syncState = { busy: false, error: null };
 
 function saveSettings() { store.set('settings', settings); }
@@ -550,8 +670,11 @@ function allMatches() {
   (cache.matches || []).forEach(add);
   queue.forEach(function (q) { if (q.kind === 'match') add(q.data); });
   if (demo) demo.matches.forEach(add);
-  var excl = store.get('excl', {});
-  return list.map(function (m) { return excl[m.id] == null ? m : Object.assign({}, m, { exclude: excl[m.id] }); });
+  return list;
+}
+function allOfficial() {
+  if (cache.official && cache.official.length) return cache.official;
+  return demo && demo.official ? demo.official : [];
 }
 function allPit() {
   var list = (cache.pit || []).slice();
@@ -584,8 +707,8 @@ function updateSyncPill() {
   else if (syncState.error) txt = n ? n + ' waiting · offline' : 'Offline';
   else txt = n ? n + ' waiting' : 'Synced';
   $('#syncText').textContent = txt;
-  $('#eventLabel').textContent = settings.event || '';
-  $('#matchEventTag').textContent = settings.event || '';
+  $('#eventLabel').textContent = sheetInfo.event || '';
+  $('#matchEventTag').textContent = sheetInfo.event || '';
   var st = $('#s_stats');
   if (st) st.textContent = queue.length + ' unsynced entries · ' + (cache.matches || []).length + ' matches and ' + (cache.pit || []).length + ' pit entries from the sheet' + (cache.fetchedAt ? ' (updated ' + new Date(cache.fetchedAt).toLocaleTimeString() + ')' : '') + (demo ? ' · demo data loaded' : '');
 }
@@ -601,21 +724,18 @@ function sync(opts) {
   var sending = queue.slice();
   var matches = sending.filter(function (q) { return q.kind === 'match'; }).map(function (q) { return q.data; });
   var pits = sending.filter(function (q) { return q.kind === 'pit'; }).map(function (q) { return q.data; });
-  var excls = sending.filter(function (q) { return q.kind === 'exclude'; });
   var p = Promise.resolve();
   if (matches.length) p = p.then(function () { return post({ action: 'submit', kind: 'match', rows: matches }); });
   if (pits.length) p = p.then(function () { return post({ action: 'submit', kind: 'pit', rows: pits }); });
-  excls.forEach(function (q) { p = p.then(function () { return post({ action: 'exclude', id: q.data.id, exclude: q.data.exclude }); }); });
   return p.then(function () {
     queue = queue.filter(function (q) { return sending.indexOf(q) === -1; });
     saveQueue();
     return fetch(settings.url + (settings.url.indexOf('?') > -1 ? '&' : '?') + 'action=all').then(function (r) { return r.json(); });
   }).then(function (j) {
     if (!j.ok) throw new Error(j.error || 'Could not read the sheet');
-    cache = { matches: j.matches || [], pit: j.pit || [], fetchedAt: Date.now() };
+    cache = { matches: j.matches || [], pit: j.pit || [], official: j.official || [], fetchedAt: Date.now() };
     saveCache();
-    // server is now the source of truth for exclusions
-    store.set('excl', {});
+    if (j.settings) { sheetInfo = Object.assign(sheetInfo, j.settings); store.set('sheetinfo', sheetInfo); }
     syncState.error = null;
     if (opts.toast) toast('Synced with the sheet');
   }).catch(function (e) {
@@ -629,11 +749,11 @@ setInterval(function () { if (queue.length && navigator.onLine !== false) sync()
 window.addEventListener('online', function () { sync(); });
 
 // ====================== MATCH FORM ======================
-var counts = { aPollen: 0, aNectar: 0, tPollen: 0, tNectar: 0, flower: 0 };
+var counts = { aPollen: 0, aNectar: 0, tPollen: 0, tNectar: 0, fPollen: 0, fNectar: 0 };
 var COUNTER_META = {
   aPollen: { name: 'Pollen made', dot: '#f2b544' }, aNectar: { name: 'Nectar made', dot: '#e8743b' },
   tPollen: { name: 'Pollen made', dot: '#f2b544' }, tNectar: { name: 'Nectar made', dot: '#e8743b' },
-  flower: { name: 'Flower scoring (total)', dot: '#c084fc' }
+  fPollen: { name: 'Pollen in flower', dot: '#f2b544' }, fNectar: { name: 'Nectar in flower', dot: '#e8743b' }
 };
 $all('.counter').forEach(function (el) {
   var k = el.dataset.key, meta = COUNTER_META[k];
@@ -739,10 +859,10 @@ $('#matchForm').addEventListener('submit', function (e) {
   if (!scouter) missing.push('your name'); if (!num) missing.push('match number'); if (!team) missing.push('team number'); if (!alliance) missing.push('alliance');
   if (missing.length) { err.textContent = 'Add ' + missing.join(', ') + ' before submitting.'; err.hidden = false; return; }
   var data = {
-    id: uid(), ts: new Date().toISOString(), event: settings.event || '', scouter: scouter,
+    id: uid(), ts: new Date().toISOString(), event: sheetInfo.event || '', scouter: scouter,
     matchType: segValue('m_type'), matchNum: Number(num), team: Number(team), alliance: alliance,
     leave: segValue('m_leave'), fcShots: Number(segValue('m_fcShots')) || 0, fcMade: Number(segValue('m_fcMade')) || 0, aPollen: counts.aPollen, aNectar: counts.aNectar,
-    tPollen: counts.tPollen, tNectar: counts.tNectar, flower: counts.flower,
+    tPollen: counts.tPollen, tNectar: counts.tNectar, fPollen: counts.fPollen, fNectar: counts.fNectar,
     autoPark: segValue('m_autoPark'), park: segValue('m_park'), notes: $('#m_notes').value.trim(), path: path.slice()
   };
   var key = data.event + '|' + matchLabel(data) + '|' + data.team;
@@ -775,7 +895,7 @@ $('#pitForm').addEventListener('submit', function (e) {
   var err = $('#pitErr'); err.hidden = true;
   var scouter = $('#p_scouter').value.trim(), team = $('#p_team').value.trim();
   if (!scouter || !team) { err.textContent = 'Add your name and the team number.'; err.hidden = false; return; }
-  var row = { Timestamp: new Date().toISOString(), Team: Number(team), Scouter: scouter, Event: settings.event || '' };
+  var row = { Timestamp: new Date().toISOString(), Team: Number(team), Scouter: scouter, Event: sheetInfo.event || '' };
   PIT_QUESTIONS.forEach(function (q) {
     row[q.label] = q.type === 'choice' ? (segValue('pq_' + q.id) || '') : $('#pq_' + q.id).value.trim();
   });
@@ -852,46 +972,122 @@ function pathMap(items, opts) {
 }
 
 // ====================== TEAMS VIEW ======================
-var teamSort = store.get('tsort', { key: 'clean', dir: -1 });
-function teamRowsData(stats) {
-  return Object.keys(stats.teams).map(function (t) {
-    var s = stats.teams[t], p = latestPit(t) || {};
-    var r = { team: Number(t), n: s.n, clean: s.metrics.total.clean, avg: s.metrics.total.avg, med: s.metrics.total.med,
-      leave: s.leavePct, fc: s.fcAcc, autoPark: s.autoParkPct, park: s.parkPct, flags: s.flaggedMatches.length, skewed: s.skewed, drive: p['Drivetrain type'] || '' };
-    METRICS.forEach(function (m) { r[m.key] = s.metrics[m.key].clean; });
+var teamSort = store.get('tsort2', { key: 'opr', dir: -1 });
+function currentOPR() { return computeOPR(allOfficial()); }
+function teamRowsData(stats, opr) {
+  var set = {};
+  Object.keys(stats.teams).forEach(function (t) { set[t] = 1; });
+  Object.keys(opr.teams).forEach(function (t) { set[t] = 1; });
+  var oprVals = {}, ptsVals = {};
+  Object.keys(set).forEach(function (t) {
+    oprVals[t] = opr.teams[t] ? opr.teams[t].opr : null;
+    ptsVals[t] = stats.teams[t] ? stats.teams[t].metrics.pts.clean : null;
+  });
+  var oR = rankBy(oprVals), pR = rankBy(ptsVals);
+  return Object.keys(set).map(function (t) {
+    var s = stats.teams[t], o = opr.teams[t], p = latestPit(t) || {};
+    var r = { team: Number(t), n: s ? s.n : 0, offN: o ? o.n : 0,
+      opr: o ? o.opr : null, autoOpr: o ? o.autoOpr : null, teleOpr: o ? o.teleOpr : null,
+      pts: s ? s.metrics.pts.clean : null, autoPts: s ? s.metrics.autoPts.clean : null,
+      oprRank: oR[t] || null, ptsRank: pR[t] || null, gap: oR[t] && pR[t] ? pR[t] - oR[t] : null,
+      clean: s ? s.metrics.total.clean : null, skewed: s ? s.skewed : [],
+      leave: s ? s.leavePct : null, fc: s ? s.fcAcc : null, autoPark: s ? s.autoParkPct : null, park: s ? s.parkPct : null,
+      flags: s ? s.flaggedMatches.length : 0, drive: p['Drivetrain type'] || '' };
+    METRICS.forEach(function (m) { r[m.key] = s ? s.metrics[m.key].clean : null; });
     return r;
   });
+}
+function officialNote(opr) {
+  if (opr.matches) {
+    var upd = sheetInfo.officialUpdated ? new Date(sheetInfo.officialUpdated) : null;
+    var fromDemo = !(cache.official && cache.official.length);
+    return 'Official results: ' + Math.round(opr.matches / 2) + ' qualification matches' + (fromDemo ? ' (demo)' : (sheetInfo.eventCode ? ' from FTC Events, ' + esc(sheetInfo.eventCode.toUpperCase()) : '')) +
+      (upd && !isNaN(upd) && !fromDemo ? ', checked ' + upd.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '') + '.';
+  }
+  if (/^Error/.test(sheetInfo.officialStatus || '')) return 'Official results: ' + esc(sheetInfo.officialStatus);
+  return 'OPR shows up once your lead adds the FTC event code and API key in the sheet\'s settings tab and qualification matches have been played.';
+}
+function signed(n) { return n == null ? '–' : n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0'; }
+function scatterChart(opts) {
+  var W = 760, H = 360, L = 46, R = 16, T = 14, B = 44;
+  var pts = opts.points;
+  var lo = 0, hi = 0;
+  pts.forEach(function (p) { lo = Math.min(lo, p.x, p.y); hi = Math.max(hi, p.x, p.y); });
+  hi = niceMax(hi); if (lo < 0) lo = -niceMax(-lo);
+  var ticks = ticksFor(hi - lo) || 4;
+  function x(v) { return L + (W - L - R) * (v - lo) / (hi - lo); }
+  function y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
+  var out = '<svg class="chart" style="max-width:820px;margin:0 auto" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opts.aria) + '">';
+  for (var g = 0; g <= ticks; g++) {
+    var gv = lo + (hi - lo) * g / ticks;
+    out += '<line class="grid" x1="' + L + '" x2="' + (W - R) + '" y1="' + y(gv) + '" y2="' + y(gv) + '"/><text x="' + (L - 6) + '" y="' + (y(gv) + 4) + '" text-anchor="end">' + Math.round(gv) + '</text>';
+    out += '<text x="' + x(gv) + '" y="' + (H - 24) + '" text-anchor="middle">' + Math.round(gv) + '</text>';
+  }
+  out += '<line x1="' + x(lo) + '" y1="' + y(lo) + '" x2="' + x(hi) + '" y2="' + y(hi) + '" stroke="#a3a0a2" stroke-dasharray="5 5" stroke-width="1.5"/>';
+  out += '<text x="' + (x(hi) - 4) + '" y="' + (y(hi) + 16) + '" text-anchor="end">scouts = official</text>';
+  out += '<text class="axis-label" x="' + ((L + W - R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(opts.xLabel) + '</text>';
+  out += '<text class="axis-label" x="12" y="' + ((T + H - B) / 2) + '" text-anchor="middle" transform="rotate(-90 12 ' + ((T + H - B) / 2) + ')">' + esc(opts.yLabel) + '</text>';
+  var placed = [];
+  pts.slice().sort(function (a, b) { return a.x - b.x; }).forEach(function (p) {
+    var lx = x(p.x) + 9, ly = y(p.y) - 7;
+    // nudge a label down while it would sit on top of one already drawn
+    for (var k = 0; k < 6 && placed.some(function (q) { return Math.abs(q[0] - lx) < 44 && Math.abs(q[1] - ly) < 13; }); k++) ly += 14;
+    placed.push([lx, ly]);
+    out += '<g><title>' + esc(p.title) + '</title><circle cx="' + x(p.x) + '" cy="' + y(p.y) + '" r="6" fill="' + p.color + '" stroke="#0b0b0c" stroke-width="1.5"/>' +
+      '<text x="' + lx + '" y="' + ly + '" style="fill:' + p.color + '">' + esc(p.label) + '</text></g>';
+  });
+  return out + '</svg>';
 }
 function renderEventSelects() {
   var ev = eventsList();
   $all('.eventSelect').forEach(function (sel) {
     sel.innerHTML = '<option value="">All events</option>' + ev.map(function (e) { return '<option' + (e === analysisEvent ? ' selected' : '') + '>' + esc(e) + '</option>'; }).join('');
   });
-  var teams = Object.keys(currentStats().teams).sort(function (a, b) { return a - b; });
+  var ts = {}; Object.keys(currentStats().teams).forEach(function (t) { ts[t] = 1; }); Object.keys(currentOPR().teams).forEach(function (t) { ts[t] = 1; });
+  var teams = Object.keys(ts).sort(function (a, b) { return a - b; });
   $('#teamList').innerHTML = teams.map(function (t) { return '<option value="' + t + '">'; }).join('');
 }
 function renderTeams() {
-  $('#teamsToolbar').innerHTML = '<div><h1>Teams</h1><p class="muted small" style="margin:4px 0 0">Ranked by clean average elements per match. Tap a team for its lookup.</p></div><div class="spacer"></div>' +
-    '<div class="field" style="flex:0 1 220px"><label for="tm_event">Event</label><select id="tm_event" class="eventSelect"></select></div>';
+  $('#teamsToolbar').innerHTML = '<div><h1>Teams</h1><p class="muted small" style="margin:4px 0 0">Official OPR next to what our scouts saw. Tap a column to sort, tap a team for its lookup.</p></div><div class="spacer"></div>' +
+    '<div class="field" style="flex:0 1 220px"><label for="tm_event">Scouting event</label><select id="tm_event" class="eventSelect"></select></div>';
   renderEventSelects();
-  var stats = currentStats(), rows = teamRowsData(stats);
-  if (!rows.length) { $('#teamsBody').innerHTML = emptyState('No match data yet', 'Submit matches on the Match tab, connect the sheet in Settings, or load demo data to try it out.'); return; }
-  rows.sort(function (a, b) { var x = a[teamSort.key], y = b[teamSort.key]; if (typeof x === 'string') return teamSort.dir * String(x).localeCompare(String(y)); return teamSort.dir * ((x == null ? -1e9 : x) - (y == null ? -1e9 : y)); });
-  var cols = [['team', 'Team'], ['n', 'M'], ['clean', 'Total clean'], ['avg', 'Total avg'], ['med', 'Median']]
+  var stats = currentStats(), opr = currentOPR(), rows = teamRowsData(stats, opr);
+  if (!rows.length) { $('#teamsBody').innerHTML = emptyState('No match data yet', 'Submit matches on the Match tab. Official OPR appears here once the sheet has the event code and API key.'); return; }
+  var haveOpr = rows.some(function (r) { return r.opr != null; });
+  var key = teamSort.key, dir = teamSort.dir;
+  if ((key === 'opr' || key === 'oprRank') && !haveOpr) { key = 'pts'; dir = -1; }
+  rows.sort(function (a, b) { var x = a[key], y = b[key]; if (key === 'drive') return dir * String(x).localeCompare(String(y)); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return dir * (x - y); });
+  var h = '<div class="banner info small">' + officialNote(opr) + '</div>';
+  if (haveOpr) {
+    var both = rows.filter(function (r) { return r.opr != null && r.pts != null; });
+    if (both.length) {
+      var big = both.filter(function (r) { return Math.abs(r.gap) >= 3; });
+      h += '<div class="section"><div class="section-head"><h2>Official OPR vs scouted points</h2><span class="muted small">' + (big.length ? big.length + ' team' + (big.length > 1 ? 's' : '') + ' ranked 3+ places apart (orange)' : 'scouting and official results agree on the order') + '</span></div>' +
+        scatterChart({ aria: 'Official OPR against scouted points per team', xLabel: 'Official OPR (no penalties)', yLabel: 'Scouted pts / match (est.)',
+          points: both.map(function (r) { return { x: r.opr, y: r.pts, label: r.team, color: Math.abs(r.gap) >= 3 ? '#f0a53a' : '#ff4d58', title: 'Team ' + r.team + ': OPR ' + fmt(r.opr) + ', scouted ' + fmt(r.pts) + ' (OPR rank ' + r.oprRank + ', scout rank ' + r.ptsRank + ')' }; }) }) +
+        '<p class="muted small" style="margin:0">Above the dashed line: scouts credit the team with more than its official results show. Below: the team scores more than our scouts recorded (HIVE TIPS, defence, missed counts).</p></div>';
+    }
+  }
+  var cols = [['team', 'Team'], ['opr', 'OPR'], ['autoOpr', 'Auto OPR'], ['teleOpr', 'TeleOp OPR'], ['pts', 'Scouted pts'], ['autoPts', 'Auto pts'],
+    ['oprRank', 'OPR rank'], ['ptsRank', 'Scout rank'], ['gap', 'Gap'], ['n', 'M'], ['clean', 'Elements']]
     .concat(METRICS.map(function (m) { return [m.key, m.short]; }))
     .concat([['leave', 'Leave'], ['autoPark', 'A park'], ['fc', '1st cyc'], ['park', 'Park'], ['flags', 'Flags'], ['drive', 'Drive']]);
-  var html = '<div class="table-wrap"><table><thead><tr><th>#</th>' + cols.map(function (c) { return '<th class="sortable' + (teamSort.key === c[0] ? ' sorted' : '') + '" data-k="' + c[0] + '">' + c[1] + (teamSort.key === c[0] ? (teamSort.dir < 0 ? ' ↓' : ' ↑') : '') + '</th>'; }).join('') + '</tr></thead><tbody>';
+  h += '<div class="table-wrap"><table><thead><tr><th>#</th>' + cols.map(function (c) { return '<th class="sortable' + (key === c[0] ? ' sorted' : '') + '" data-k="' + c[0] + '">' + c[1] + (key === c[0] ? (dir < 0 ? ' ↓' : ' ↑') : '') + '</th>'; }).join('') + '</tr></thead><tbody>';
   rows.forEach(function (r, i) {
-    html += '<tr class="click" data-team="' + r.team + '"><td>' + (i + 1) + '</td><td style="text-align:left"><b>' + r.team + '</b></td><td>' + r.n + '</td><td><b>' + fmt(r.clean) + '</b></td>' +
-      '<td class="' + (r.skewed.indexOf('Total') > -1 ? 'skew' : '') + '">' + fmt(r.avg) + '</td><td>' + fmt(r.med) + '</td>' +
+    var gapCell = r.gap == null ? '<span class="muted">–</span>' : Math.abs(r.gap) >= 3 ? '<span class="pill high">' + signed(r.gap) + '</span>' : signed(r.gap);
+    h += '<tr class="click" data-team="' + r.team + '"><td>' + (i + 1) + '</td><td style="text-align:left"><b>' + r.team + '</b></td>' +
+      '<td><b>' + fmt(r.opr) + '</b></td><td>' + fmt(r.autoOpr) + '</td><td>' + fmt(r.teleOpr) + '</td>' +
+      '<td><b>' + fmt(r.pts) + '</b></td><td>' + fmt(r.autoPts) + '</td>' +
+      '<td>' + (r.oprRank || '–') + '</td><td>' + (r.ptsRank || '–') + '</td><td>' + gapCell + '</td>' +
+      '<td>' + r.n + '</td><td class="' + (r.skewed.indexOf('Total') > -1 ? 'skew' : '') + '">' + fmt(r.clean) + '</td>' +
       METRICS.map(function (m) { return '<td>' + fmt(r[m.key]) + '</td>'; }).join('') +
       '<td>' + pct(r.leave) + '</td><td>' + pct(r.autoPark) + '</td><td>' + pct(r.fc) + '</td><td>' + pct(r.park) + '</td><td>' + (r.flags ? '<span class="pill high">' + r.flags + '</span>' : '<span class="muted">0</span>') + '</td><td>' + esc(r.drive) + '</td></tr>';
   });
-  $('#teamsBody').innerHTML = html + '</tbody></table></div>';
+  $('#teamsBody').innerHTML = h + '</tbody></table></div>';
 }
 document.addEventListener('click', function (e) {
   var th = e.target.closest('#teamsBody th.sortable');
-  if (th) { var k = th.dataset.k; teamSort = { key: k, dir: teamSort.key === k ? -teamSort.dir : (k === 'team' || k === 'drive' ? 1 : -1) }; store.set('tsort', teamSort); renderTeams(); return; }
+  if (th) { var k = th.dataset.k; teamSort = { key: k, dir: teamSort.key === k ? -teamSort.dir : (/^(team|drive|oprRank|ptsRank)$/.test(k) ? 1 : -1) }; store.set('tsort2', teamSort); renderTeams(); return; }
   var tr = e.target.closest('#teamsBody tr.click');
   if (tr) { $('#lk_team').value = tr.dataset.team; showView('lookup'); }
 });
@@ -901,8 +1097,8 @@ document.addEventListener('change', function (e) {
 function emptyState(title, body) { return '<div class="section empty"><h2>' + esc(title) + '</h2><p style="margin:0;max-width:46ch">' + esc(body) + '</p></div>'; }
 
 // ====================== LOOKUP VIEW ======================
-var lookupState = { series: { total: true, aPollen: false, aNectar: false, tPollen: true, tNectar: true, flower: true }, hidden: {}, redSide: true };
-var SERIES_COLORS = { total: '#f3f1f1', aPollen: '#ffe08a', aNectar: '#ffab76', tPollen: '#f2b544', tNectar: '#e8743b', flower: '#c084fc' };
+var lookupState = { series: { total: true, aPollen: false, aNectar: false, tPollen: true, tNectar: true, fPollen: true, fNectar: true }, hidden: {}, redSide: true };
+var SERIES_COLORS = { total: '#f3f1f1', aPollen: '#ffe08a', aNectar: '#ffab76', tPollen: '#f2b544', tNectar: '#e8743b', fPollen: '#c084fc', fNectar: '#f472b6' };
 function renderLookup() {
   renderEventSelects();
   var team = $('#lk_team').value.trim();
@@ -911,12 +1107,20 @@ function renderLookup() {
   var all = filteredMatches().filter(function (m) { return String(m.team) === team; }).sort(function (a, b) { return matchSortKey(a) - matchSortKey(b); });
   var stats = currentStats().teams[team];
   var pit = latestPit(team);
-  if (!all.length && !pit) { body.innerHTML = emptyState('No data for ' + team, 'Nobody has scouted this team yet' + (analysisEvent ? ' at ' + analysisEvent : '') + '.'); return; }
+  var oprAll = currentOPR(), o = oprAll.teams[team];
+  if (!all.length && !pit && !o) { body.innerHTML = emptyState('No data for ' + team, 'Nobody has scouted this team yet' + (analysisEvent ? ' at ' + analysisEvent : '') + '.'); return; }
   var h = '<div class="section"><div class="team-head"><span class="team-num">' + esc(team) + '</span><div class="chips">';
   if (pit) PIT_QUESTIONS.forEach(function (q) { if (q.type !== 'text' && pit[q.label]) h += '<span class="chip">' + esc(q.label.replace('?', '')) + ' <b>' + esc(pit[q.label]) + '</b></span>'; });
   else h += '<span class="chip muted">No pit interview yet</span>';
   h += '</div></div>';
   if (pit && pit.Notes) h += '<p class="small" style="margin:0"><span class="muted">Pit notes:</span> ' + esc(pit.Notes) + '</p>';
+  if (o || stats) {
+    var tr = teamRowsData(currentStats(), oprAll).filter(function (r) { return String(r.team) === team; })[0] || {};
+    h += '<div class="tiles">' +
+      (o ? tile(fmt(o.opr), 'Official OPR', 'auto ' + fmt(o.autoOpr) + ' · teleop ' + fmt(o.teleOpr) + ' · ' + o.n + ' matches' + (o.n < OPR_MIN_MATCHES ? ' (early)' : '')) : tile('–', 'Official OPR', 'no official results yet')) +
+      (stats ? tile(fmt(stats.metrics.pts.clean), 'Scouted pts (est.)', 'auto ' + fmt(stats.metrics.autoPts.clean) + ' per match') : '') +
+      tile(tr.oprRank ? '#' + tr.oprRank : '–', 'OPR rank', tr.ptsRank ? 'scout rank #' + tr.ptsRank + (tr.gap ? ' (gap ' + signed(tr.gap) + ')' : '') : '') + '</div>';
+  }
   if (stats) {
     var tot = stats.metrics.total;
     h += '<div class="tiles">' +
@@ -947,12 +1151,12 @@ function renderLookup() {
     ids.forEach(function (id) {
       var fs = byMatch[id];
       h += '<div class="outlier"><span class="m">' + esc(fs[0].label) + '</span><span class="d">' + fs.map(function (f) { return '<span class="pill ' + f.dir + '">' + f.dir + '</span> ' + esc(f.metricLabel) + ' <b>' + f.value + '</b> <span class="muted">vs typical ' + fmt(f.typical) + '</span>'; }).join('<br>') + '</span>' +
-        '<button class="btn" type="button" data-exclude="' + esc(id) + '" data-v="1">Exclude</button></div>';
+        '<span></span></div>';
     });
     excludedRows.forEach(function (m) {
-      h += '<div class="outlier"><span class="m muted">' + esc(matchLabel(m)) + '</span><span class="d muted">Excluded from all stats</span><button class="btn" type="button" data-exclude="' + esc(m.id) + '" data-v="0">Include again</button></div>';
+      h += '<div class="outlier"><span class="m muted">' + esc(matchLabel(m)) + '</span><span class="d muted">Excluded in the sheet, left out of all stats</span><span></span></div>';
     });
-    h += '</div></div>';
+    h += '</div>' + (ids.length ? '<p class="muted small" style="margin:0">To drop a match from the stats, a lead ticks Exclude on its row in the sheet\'s entry tab.</p>' : '') + '</div>';
     h += '</div><div class="stack">';
     // path map
     var withPath = all.filter(function (m) { return m.path && m.path.length; });
@@ -974,12 +1178,12 @@ function renderLookup() {
   // match log
   if (all.length) {
     var rf = currentStats().rowFlags;
-    h += '<div class="section"><h2>Match log</h2><div class="table-wrap"><table><thead><tr><th>Match</th><th>Alliance</th><th>Leave</th><th>A park</th><th>1st cycle</th>' + METRICS.map(function (m) { return '<th>' + m.short + '</th>'; }).join('') + '<th>Total</th><th>Park</th><th>Scouter</th><th>Notes</th></tr></thead><tbody>';
+    h += '<div class="section"><h2>Match log</h2><div class="table-wrap"><table><thead><tr><th>Match</th><th>Alliance</th><th>Leave</th><th>A park</th><th>1st cycle</th>' + METRICS.map(function (m) { return '<th>' + m.short + '</th>'; }).join('') + '<th>Total</th><th>Est. pts</th><th>Park</th><th>Scouter</th><th>Notes</th></tr></thead><tbody>';
     all.forEach(function (m) {
       var fl = {}; (rf[m.id] || []).forEach(function (f) { fl[f.metric] = f.dir; });
       function cell(k, v) { return '<td class="' + (fl[k] ? 'flag ' + fl[k] : '') + '">' + v + '</td>'; }
       h += '<tr class="' + (truthy(m.exclude) ? 'excluded' : '') + '"><td><b>' + esc(matchLabel(m)) + '</b></td><td><span class="pill ' + esc(m.alliance) + '">' + esc(m.alliance) + '</span></td><td>' + (truthy(m.leave) ? 'Yes' : 'No') + '</td><td>' + (isPark(m.autoPark) ? 'Park' : '–') + '</td><td>' + (Number(m.fcShots) ? (Number(m.fcMade) || 0) + '/' + m.fcShots : '–') + '</td>' +
-        METRICS.map(function (mt) { return cell(mt.key, Number(m[mt.key]) || 0); }).join('') + cell('total', rowTotal(m)) + '<td>' + (isPark(m.park) ? 'Park' : 'None') + '</td><td>' + esc(m.scouter) + '</td><td class="text">' + esc(m.notes) + '</td></tr>';
+        METRICS.map(function (mt) { return cell(mt.key, Number(m[mt.key]) || 0); }).join('') + cell('total', rowTotal(m)) + '<td>' + scoutPoints(m).total + '</td><td>' + (isPark(m.park) ? 'Park' : 'None') + '</td><td>' + esc(m.scouter) + '</td><td class="text">' + esc(m.notes) + '</td></tr>';
     });
     h += '</tbody></table></div></div>';
   }
@@ -992,17 +1196,8 @@ $('#lookupBody').addEventListener('click', function (e) {
   if (b.dataset.series) { lookupState.series[b.dataset.series] = !lookupState.series[b.dataset.series]; renderLookup(); }
   else if (b.dataset.pathtoggle) { lookupState.hidden[b.dataset.pathtoggle] = !lookupState.hidden[b.dataset.pathtoggle]; renderLookup(); }
   else if (b.dataset.pathall) { var show = b.dataset.pathall === '1'; $all('[data-pathtoggle]').forEach(function (x) { lookupState.hidden[x.dataset.pathtoggle] = !show; }); renderLookup(); }
-  else if (b.dataset.exclude) setExclude(b.dataset.exclude, b.dataset.v === '1');
 });
 $('#lookupBody').addEventListener('change', function (e) { if (e.target.id === 'lk_redside') { lookupState.redSide = e.target.checked; renderLookup(); } });
-function setExclude(id, val) {
-  var excl = store.get('excl', {}); excl[id] = val; store.set('excl', excl);
-  var isDemo = demo && demo.matches.some(function (m) { return m.id === id; });
-  if (!isDemo) { queue.push({ kind: 'exclude', data: { id: id, exclude: val } }); saveQueue(); sync(); }
-  toast(val ? 'Match excluded from stats' : 'Match included again');
-  refreshAnalysis();
-}
-
 // ====================== COMPARE VIEW ======================
 function renderCompare() {
   renderEventSelects();
@@ -1011,7 +1206,17 @@ function renderCompare() {
   var stats = currentStats();
   if (teams.length < 2) { body.innerHTML = emptyState('Compare teams', 'Enter two or three team numbers to line up their stats, scoring and auto paths.'); return; }
   var ss = teams.map(function (t) { return stats.teams[t] || null; });
+  var opr = currentOPR();
+  var os = teams.map(function (t) { return opr.teams[t] || null; });
+  var tr = teamRowsData(stats, opr), trBy = {}; tr.forEach(function (r) { trBy[String(r.team)] = r; });
   var rows = [
+    ['Official OPR', function (s, o) { return o ? o.opr : null; }, 1, true],
+    ['Auto OPR', function (s, o) { return o ? o.autoOpr : null; }, 1, true],
+    ['TeleOp OPR', function (s, o) { return o ? o.teleOpr : null; }, 1, true],
+    ['OPR rank', function (s, o, t) { return trBy[t] ? trBy[t].oprRank : null; }, 'rank', true],
+    ['Scouted pts (est.)', function (s) { return s.metrics.pts.clean; }, 1],
+    ['Auto pts (est.)', function (s) { return s.metrics.autoPts.clean; }, 1],
+    ['Scout rank', function (s, o, t) { return trBy[t] ? trBy[t].ptsRank : null; }, 'rank', true],
     ['Matches', function (s) { return s.n; }, null],
     ['Total (clean avg)', function (s) { return s.metrics.total.clean; }, 1],
     ['Total avg', function (s) { return s.metrics.total.avg; }, 1],
@@ -1022,15 +1227,22 @@ function renderCompare() {
   rows.push(['Auto leave', function (s) { return s.leavePct; }, 'pct'], ['1st-cycle accuracy', function (s) { return s.fcAcc; }, 'pct'], ['1st-cycle made / match', function (s) { return s.fcMadeAvg; }, 1], ['Auto park', function (s) { return s.autoParkPct; }, 'pct'], ['Endgame park', function (s) { return s.parkPct; }, 'pct'], ['Flagged matches', function (s) { return s.flaggedMatches.length; }, null]);
   var h = '<div class="section"><h2>Side by side</h2><div class="table-wrap"><table><thead><tr><th>Stat</th>' + teams.map(function (t, i) { return '<th style="color:' + TEAM_COLORS[i] + '">' + esc(t) + '</th>'; }).join('') + '</tr></thead><tbody>';
   rows.forEach(function (r) {
-    var vals = ss.map(function (s) { return s ? r[1](s) : null; });
-    var best = r[2] ? Math.max.apply(null, vals.filter(function (v) { return v != null; })) : null;
-    h += '<tr><td>' + r[0] + '</td>' + vals.map(function (v) { var t = v == null ? '–' : r[2] === 'pct' ? pct(v) : r[2] ? fmt(v) : v; return '<td class="' + (r[2] && v != null && v === best && vals.filter(function (x) { return x != null; }).length > 1 ? 'best' : '') + '">' + t + '</td>'; }).join('') + '</tr>';
+    var vals = ss.map(function (s, i) { return r[3] ? r[1](s, os[i], teams[i]) : (s ? r[1](s, os[i], teams[i]) : null); }).map(function (v) { return v == null ? null : v; });
+    var present = vals.filter(function (v) { return v != null; });
+    var best = r[2] === 'rank' ? Math.min.apply(null, present) : r[2] ? Math.max.apply(null, present) : null;
+    h += '<tr><td>' + r[0] + '</td>' + vals.map(function (v) { var t = v == null ? '–' : r[2] === 'pct' ? pct(v) : r[2] === 'rank' ? '#' + v : r[2] ? fmt(v) : v; return '<td class="' + (r[2] && v != null && v === best && vals.filter(function (x) { return x != null; }).length > 1 ? 'best' : '') + '">' + t + '</td>'; }).join('') + '</tr>';
   });
   PIT_QUESTIONS.forEach(function (q) {
     if (q.type === 'text') return;
     h += '<tr><td>' + esc(q.label) + '</td>' + teams.map(function (t) { var p = latestPit(t); return '<td>' + esc(p && p[q.label] || '–') + '</td>'; }).join('') + '</tr>';
   });
   h += '</tbody></table></div></div>';
+  var withAny = teams.map(function (t, i) { return { t: t, s: ss[i], o: os[i], c: TEAM_COLORS[i] }; }).filter(function (x) { return x.s || x.o; });
+  if (withAny.some(function (x) { return x.o; })) {
+    h += '<div class="section"><h2>Official vs scouted</h2><div class="map-legend">' + withAny.map(function (v) { return '<span class="chip"><span class="chip-dot" style="background:' + v.c + '"></span>' + esc(v.t) + '</span>'; }).join('') + '</div>' +
+      barChart({ categories: ['OPR', 'Scouted pts', 'Auto OPR', 'Auto pts'], aria: 'Official OPR and scouted points',
+        series: withAny.map(function (v) { return { name: v.t, color: v.c, values: [v.o ? Math.max(0, v.o.opr) : 0, v.s ? v.s.metrics.pts.clean || 0 : 0, v.o ? Math.max(0, v.o.autoOpr) : 0, v.s ? v.s.metrics.autoPts.clean || 0 : 0] }; }) }) + '</div>';
+  }
   var valid = teams.map(function (t, i) { return { t: t, s: ss[i], c: TEAM_COLORS[i] }; }).filter(function (x) { return x.s; });
   if (valid.length) {
     var cats = METRICS.map(function (m) { return m.short; });
@@ -1050,14 +1262,19 @@ function renderCompare() {
 ['cmp_a', 'cmp_b', 'cmp_c'].forEach(function (id) { $('#' + id).addEventListener('input', renderCompare); });
 
 // ====================== SETTINGS ======================
-function fillSettings() { $('#s_name').value = settings.name; $('#s_event').value = settings.event; $('#s_url').value = settings.url; }
+function fillSettings() {
+  $('#s_name').value = settings.name; $('#s_url').value = settings.url;
+  $('#s_eventShow').innerHTML = sheetInfo.event ? '<b>' + esc(sheetInfo.event) + '</b>' + (sheetInfo.eventCode ? ' <span class="muted small">(' + esc(sheetInfo.eventCode) + ')</span>' : '') : '<span class="muted">Not set yet, or this phone hasn\'t synced.</span>';
+  $('#s_previewBox').hidden = !IS_PREVIEW;
+}
 $('#s_save').addEventListener('click', function () {
-  settings.name = $('#s_name').value.trim(); settings.event = $('#s_event').value.trim(); settings.url = $('#s_url').value.trim();
+  settings.name = $('#s_name').value.trim();
+  var url = $('#s_url').value.trim(); settings.url = url || DEFAULT_SCRIPT_URL;
   saveSettings(); $('#m_scouter').value = settings.name; $('#p_scouter').value = settings.name;
   $('#s_msg').textContent = 'Saved'; updateSyncPill(); sync();
 });
 $('#s_test').addEventListener('click', function () {
-  var url = $('#s_url').value.trim(); var msg = $('#s_msg');
+  var url = $('#s_url').value.trim(); var msg = $('#s_testMsg');
   if (!url) { msg.textContent = 'Paste the web app URL first.'; return; }
   msg.textContent = 'Testing…';
   fetch(url + (url.indexOf('?') > -1 ? '&' : '?') + 'action=all').then(function (r) { return r.json(); }).then(function (j) {
@@ -1066,11 +1283,10 @@ $('#s_test').addEventListener('click', function () {
 });
 $('#s_sync').addEventListener('click', function () { if (!settings.url) toast('Add the Google Sheet connection URL first'); sync({ toast: true }); });
 $('#syncPill').addEventListener('click', function () { if (!settings.url) { showView('settings'); return; } sync({ toast: true }); });
-$('#s_demo').addEventListener('click', function () { demo = makeDemo(); store.set('demo', demo); toast('Demo data loaded'); refreshAnalysis(); showView('teams'); });
-$('#s_cleardemo').addEventListener('click', function () { demo = null; store.set('demo', null); toast('Demo data removed'); refreshAnalysis(); });
-$('#s_wipe').addEventListener('click', function () { $('#s_wipeConfirm').hidden = false; });
-$('#s_wipeNo').addEventListener('click', function () { $('#s_wipeConfirm').hidden = true; });
-$('#s_wipeYes').addEventListener('click', function () { cache = { matches: [], pit: [], fetchedAt: null }; saveCache(); store.set('excl', {}); $('#s_wipeConfirm').hidden = true; toast('Cached data cleared'); refreshAnalysis(); });
+if (IS_PREVIEW) {
+  $('#s_demo').addEventListener('click', function () { demo = makeDemo(); store.set('demo', demo); toast('Demo data loaded'); refreshAnalysis(); showView('teams'); });
+  $('#s_cleardemo').addEventListener('click', function () { demo = null; store.set('demo', null); toast('Demo data removed'); refreshAnalysis(); });
+}
 
 // ====================== DEMO DATA ======================
 function makeDemo() {
@@ -1100,7 +1316,7 @@ function makeDemo() {
           id: 'demo-' + tm.t + '-' + m, ts: new Date(2026, 10, 7, 9, m * 7).toISOString(), event: 'Demo Qualifier', scouter: scouters[(m + i) % 4],
           matchType: 'Q', matchNum: m, team: tm.t, alliance: alliance, leave: rnd() < 0.35 + sk * 0.6 ? 'Yes' : 'No',
           fcShots: tm.shooter === 'No shooter' ? 0 : Math.min(4, ri(2, 4.6)), fcMade: 0,
-          aPollen: ri(sk * 1, sk * 4), aNectar: ri(0, sk * 2), tPollen: ri(sk * 6, sk * 14), tNectar: ri(sk * 1, sk * 5), flower: ri(0, sk * 6),
+          aPollen: ri(sk * 1, sk * 4), aNectar: ri(0, sk * 2), tPollen: ri(sk * 6, sk * 14), tNectar: ri(sk * 1, sk * 5), fPollen: ri(0, sk * 4), fNectar: ri(0, sk * 2),
           autoPark: rnd() < sk * 0.3 ? 'Park' : 'None', park: rnd() < sk * 0.9 ? 'Park' : 'None', notes: '', path: rnd() < 0.9 ? dense : []
         };
         row.fcMade = Math.min(row.fcShots, ri(row.fcShots * sk * 0.5, row.fcShots * sk * 1.05));
@@ -1108,11 +1324,22 @@ function makeDemo() {
       });
     }
   }
+  // official results: what the robots really did (before the scouting mistakes below), plus things
+  // scouts can't see per robot (HIVE TIPS, defence) and some noise; 7244 plays great defence
+  var hidden = { 7244: 14, 16236: 6, 21105: -4 }, official = [], byMatch = {};
+  matches.forEach(function (r) { (byMatch[r.matchNum] = byMatch[r.matchNum] || []).push(r); });
+  Object.keys(byMatch).forEach(function (k) {
+    var rs = byMatch[k], red = rs.filter(function (r) { return r.alliance === 'red'; }), blue = rs.filter(function (r) { return r.alliance === 'blue'; });
+    function score(list) { var t = 0, a = 0; list.forEach(function (r) { var sp = scoutPoints(r); t += sp.total + (hidden[r.team] || 0); a += sp.auto; }); return { t: Math.round(t + (rnd() < 0.4 ? 20 : 0) + (rnd() - 0.5) * 8), a: Math.round(a + (rnd() - 0.5) * 4) }; }
+    var rS = score(red), bS = score(blue), rf = rnd() < 0.3 ? 5 : 0, bf = rnd() < 0.3 ? 5 : 0;
+    official.push({ level: 'Q', matchNum: Number(k), red: red.map(function (r) { return String(r.team); }), blue: blue.map(function (r) { return String(r.team); }),
+      redFinal: rS.t + bf, redFoul: rf, redAuto: Math.max(0, rS.a), blueFinal: bS.t + rf, blueFoul: bf, blueAuto: Math.max(0, bS.a) });
+  });
   // inject a believable outlier: robot died in its 4th match, and a fat-finger 30
-  var d = matches.filter(function (x) { return x.team === 16236; })[3]; d.tPollen = 1; d.tNectar = 0; d.flower = 0; d.notes = 'Robot disconnected at 1:10'; d.park = 'None';
+  var d = matches.filter(function (x) { return x.team === 16236; })[3]; d.tPollen = 1; d.tNectar = 0; d.fPollen = 0; d.fNectar = 0; d.notes = 'Robot disconnected at 1:10'; d.park = 'None';
   var f = matches.filter(function (x) { return x.team === 9926; })[2]; f.tPollen = 31; f.notes = '';
   teams.forEach(function (tm) { pit.push({ Timestamp: '2026-11-07T08:30:00Z', Team: tm.t, Scouter: 'Olha', Event: 'Demo Qualifier', 'Drivetrain type': tm.drive, 'Can intake from a flower?': tm.fl, 'Shooter type': tm.shooter, 'Intake type': tm.intake, Notes: '' }); });
-  return { matches: matches, pit: pit };
+  return { matches: matches, pit: pit, official: official };
 }
 
 // ====================== NAV ======================
@@ -1131,7 +1358,7 @@ function showView(v) {
 }
 function renderSetupBanner() {
   var b = $('#matchSetupBanner');
-  b.innerHTML = !settings.url ? '<div class="banner">Not connected to the Google Sheet yet. Entries are saved on this device and upload once you add the connection in <a href="#" data-goto="settings" style="color:inherit;font-weight:700">Settings</a>.</div>' : !settings.event ? '<div class="banner info">Tip: set the event name in Settings so entries are tagged by event.</div>' : '';
+  b.innerHTML = !settings.url ? '<div class="banner">Not connected to the Google Sheet yet. Entries are saved on this device and upload once you add the connection in <a href="#" data-goto="settings" style="color:inherit;font-weight:700">Settings</a>.</div>' : '';
 }
 document.addEventListener('click', function (e) { var g = e.target.closest('[data-goto]'); if (g) { e.preventDefault(); showView(g.dataset.goto); } });
 $all('.tab').forEach(function (t) { t.addEventListener('click', function () { showView(t.dataset.view); }); });
